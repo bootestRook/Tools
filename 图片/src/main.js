@@ -11,6 +11,7 @@ const els = {
   browseXls: document.querySelector("#browseXls"),
   browseUiRaw: document.querySelector("#browseUiRaw"),
   runButton: document.querySelector("#runButton"),
+  exportButton: document.querySelector("#exportButton"),
   message: document.querySelector("#message"),
   totalCount: document.querySelector("#totalCount"),
   missingNames: document.querySelector("#missingNames"),
@@ -153,9 +154,11 @@ function renderRows() {
   const fragment = document.createDocumentFragment();
   for (const row of state.filteredRows) {
     const node = els.template.content.firstElementChild.cloneNode(true);
-    node.querySelector(".row-index").textContent = `Excel 行 ${row.row}`;
+    node.querySelector(".row-index").textContent = `${row.sourceType || "人物皮肤"} / Excel 行 ${row.row}`;
     node.querySelector("h2").textContent = row.name || "名称未匹配";
-    node.querySelector(".name-id").textContent = `时装名称: ${row.nameId || "空"}`;
+    node.querySelector(".name-id").textContent = `时装ID: ${row.skinId || "空"} / 时装名称: ${row.nameId || "空"}`;
+    node.querySelector(".item-id").textContent = `道具ID: ${row.itemId || "空"} / 数量: ${row.itemCount || "空"}`;
+    node.querySelector(".pre-skin").textContent = row.preSkinIds?.length ? `前置皮肤ID: ${row.preSkinIds.join(", ")}` : "";
     node.querySelector(".male-icon").textContent = row.maleIcon || "空";
     node.querySelector(".female-icon").textContent = row.femaleIcon || "空";
     renderPreview(node.querySelector(".male-preview"), row.maleImage, row.maleIcon);
@@ -191,6 +194,37 @@ async function readSkins() {
     setMessage(els.message, error.message, "error");
   } finally {
     setLoading(els.runButton, false, "读取皮肤", "读取中");
+  }
+}
+
+async function exportSkins() {
+  setLoading(els.exportButton, true, "导出 xlsx", "导出中");
+  setMessage(els.message, "正在生成 xlsx", "muted");
+  try {
+    const response = await fetch("/api/export-skins", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        xlsRoot: els.xlsRoot.value.trim(),
+        uiRawRoot: els.uiRawRoot.value.trim(),
+      }),
+    });
+    if (!response.ok) {
+      const payload = await response.json();
+      throw new Error(payload.error || "导出失败");
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "skin-images.xlsx";
+    link.click();
+    URL.revokeObjectURL(url);
+    setMessage(els.message, "xlsx 已生成", "muted");
+  } catch (error) {
+    setMessage(els.message, error.message, "error");
+  } finally {
+    setLoading(els.exportButton, false, "导出 xlsx", "导出中");
   }
 }
 
@@ -276,6 +310,7 @@ async function runFeishu(mode) {
 els.browseXls.addEventListener("click", () => browse(els.xlsRoot));
 els.browseUiRaw.addEventListener("click", () => browse(els.uiRawRoot));
 els.runButton.addEventListener("click", readSkins);
+els.exportButton.addEventListener("click", exportSkins);
 els.feishuPreviewButton.addEventListener("click", () => runFeishu("preview"));
 els.feishuImportButton.addEventListener("click", () => runFeishu("import"));
 els.searchInput.addEventListener("input", applyFilter);

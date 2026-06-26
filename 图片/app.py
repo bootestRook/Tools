@@ -14,7 +14,8 @@ import webbrowser
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
+from openpyxl.drawing.image import Image as SheetImage
 from PIL import Image
 
 
@@ -25,10 +26,15 @@ CONFIG_PATH = APP_ROOT / "config.json"
 SKIN_WORKBOOK = Path("道具") / "T5皮肤配置表.xlsx"
 TEXT_WORKBOOK = Path("文本") / "文本配置表-一般表格.xlsx"
 SKIN_SHEET_NAME = "人物皮肤配置表"
+CHROMA_SHEET_NAME = "时装炫彩配置表"
 
+SKIN_ID_FIELD = "时装ID"
 SKIN_NAME_ID_FIELD = "时装名称"
 MALE_ICON_FIELD = "时装图标"
 FEMALE_ICON_FIELD = "时装图标_女"
+ITEM_ID_FIELD = "激活道具_1_道具ID"
+ITEM_COUNT_FIELD = "激活道具_1_道具数量"
+PRE_SKIN_FIELDS = [f"激活前置皮肤ID_{index}" for index in range(1, 6)]
 TEXT_ID_FIELD = "索引ID"
 
 FIELD_ALIASES = {
@@ -112,6 +118,15 @@ def send_json(handler: SimpleHTTPRequestHandler, payload: dict, status: int = 20
     handler.send_header("Content-Length", str(len(raw)))
     handler.end_headers()
     handler.wfile.write(raw)
+
+
+def send_bytes(handler: SimpleHTTPRequestHandler, payload: bytes, filename: str) -> None:
+    handler.send_response(200)
+    handler.send_header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    handler.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+    handler.send_header("Content-Length", str(len(payload)))
+    handler.end_headers()
+    handler.wfile.write(payload)
 
 
 def read_request_json(handler: SimpleHTTPRequestHandler) -> dict:
@@ -327,6 +342,16 @@ def format_tried_paths(paths: list[Path]) -> str:
     return "；".join(str(path) for path in paths)
 
 
+def skin_sort_key(row: dict) -> tuple[int, int | str]:
+    value = str(row.get("nameId", "")).strip()
+    return (0, int(value)) if value.isdigit() else (1, value)
+
+
+def row_value(row: tuple, headers: dict[str, int], field: str) -> str:
+    index = headers.get(normalize_header(field))
+    return cell_text(row[index] if index is not None and index < len(row) else "")
+
+
 def read_skins(selected_xls_root: Path, selected_ui_raw_root: Path) -> dict:
     xls_root, xls_candidates = resolve_xls_root(selected_xls_root)
     ui_raw_root, ui_raw_candidates = resolve_ui_raw_root(selected_ui_raw_root)
@@ -348,57 +373,67 @@ def read_skins(selected_xls_root: Path, selected_ui_raw_root: Path) -> dict:
     missing_name_count = 0
     missing_image_count = 0
     header_row = 0
+    parsed_sheets = []
 
     wb = load_workbook(skin_workbook_path, read_only=True, data_only=True)
     try:
         if SKIN_SHEET_NAME not in wb.sheetnames:
             raise ValueError(f"皮肤配置表缺少 sheet: {SKIN_SHEET_NAME}")
 
-        ws = wb[SKIN_SHEET_NAME]
-        header_row, headers = find_header(
-            ws,
-            [SKIN_NAME_ID_FIELD, MALE_ICON_FIELD, FEMALE_ICON_FIELD],
-        )
-        name_id_col = headers[normalize_header(SKIN_NAME_ID_FIELD)]
-        male_icon_col = headers[normalize_header(MALE_ICON_FIELD)]
-        female_icon_col = headers[normalize_header(FEMALE_ICON_FIELD)]
-
-        for row_index, row in enumerate(ws.iter_rows(min_row=header_row + 1, values_only=True), start=header_row + 1):
-            name_id = cell_text(row[name_id_col] if name_id_col < len(row) else "")
-            male_icon = cell_text(row[male_icon_col] if male_icon_col < len(row) else "")
-            female_icon = cell_text(row[female_icon_col] if female_icon_col < len(row) else "")
-            if not name_id and not male_icon and not female_icon:
+        for sheet_name, source_type in ((SKIN_SHEET_NAME, "人物皮肤"), (CHROMA_SHEET_NAME, "人物炫彩皮肤")):
+            if sheet_name not in wb.sheetnames:
                 continue
-
-            display_name = text_map.get(name_id, "")
-            if not display_name:
-                missing_name_count += 1
-
-            male_path = find_image(male_icon, image_index)
-            female_path = find_image(female_icon, image_index)
-            if male_icon and male_path is None:
-                missing_image_count += 1
-            if female_icon and female_path is None:
-                missing_image_count += 1
-
-            key = (name_id, male_icon, female_icon)
-            if key in seen:
-                continue
-            seen.add(key)
-
-            rows.append(
-                {
-                    "row": row_index,
-                    "nameId": name_id,
-                    "name": display_name,
-                    "maleIcon": male_icon,
-                    "femaleIcon": female_icon,
-                    "maleImage": image_payload(male_path, ui_raw_root) if male_path else None,
-                    "femaleImage": image_payload(female_path, ui_raw_root) if female_path else None,
-                }
+            ws = wb[sheet_name]
+            header_row, headers = find_header(
+                ws,
+                [SKIN_NAME_ID_FIELD, MALE_ICON_FIELD, FEMALE_ICON_FIELD],
             )
+            parsed_sheets.append(sheet_name)
+
+            for row_index, row in enumerate(ws.iter_rows(min_row=header_row + 1, values_only=True), start=header_row + 1):
+                skin_id = row_value(row, headers, SKIN_ID_FIELD)
+                name_id = row_value(row, headers, SKIN_NAME_ID_FIELD)
+                male_icon = row_value(row, headers, MALE_ICON_FIELD)
+                female_icon = row_value(row, headers, FEMALE_ICON_FIELD)
+                if not name_id and not male_icon and not female_icon:
+                    continue
+
+                display_name = text_map.get(name_id, "")
+                if not display_name:
+                    missing_name_count += 1
+
+                male_path = find_image(male_icon, image_index)
+                female_path = find_image(female_icon, image_index)
+                if male_icon and male_path is None:
+                    missing_image_count += 1
+                if female_icon and female_path is None:
+                    missing_image_count += 1
+
+                key = (source_type, skin_id, name_id, male_icon, female_icon)
+                if key in seen:
+                    continue
+                seen.add(key)
+
+                rows.append(
+                    {
+                        "row": row_index,
+                        "sourceType": source_type,
+                        "skinId": skin_id,
+                        "nameId": name_id,
+                        "name": display_name,
+                        "itemId": row_value(row, headers, ITEM_ID_FIELD),
+                        "itemCount": row_value(row, headers, ITEM_COUNT_FIELD),
+                        "preSkinIds": [value for value in (row_value(row, headers, field) for field in PRE_SKIN_FIELDS) if value],
+                        "maleIcon": male_icon,
+                        "femaleIcon": female_icon,
+                        "maleImage": image_payload(male_path, ui_raw_root) if male_path else None,
+                        "femaleImage": image_payload(female_path, ui_raw_root) if female_path else None,
+                    }
+                )
     finally:
         wb.close()
+
+    rows.sort(key=skin_sort_key)
 
     return {
         "rows": rows,
@@ -416,6 +451,7 @@ def read_skins(selected_xls_root: Path, selected_ui_raw_root: Path) -> dict:
             "selectedUiRawRoot": str(selected_ui_raw_root),
             "uiRawRoot": str(ui_raw_root),
             "skinSheet": SKIN_SHEET_NAME,
+            "parsedSheets": parsed_sheets,
             "skinHeaderRow": header_row,
             "text": text_diagnostics,
         },
@@ -444,6 +480,62 @@ def image_bytes(path: Path) -> tuple[list[int], str]:
         output = io.BytesIO()
         image.convert("RGBA").save(output, format="PNG")
         return list(output.getvalue()), f"{path.stem}.png"
+
+
+def sheet_image(path: Path, buffers: list[io.BytesIO]) -> SheetImage:
+    with Image.open(path) as image:
+        image = image.convert("RGBA")
+        image.thumbnail((96, 96), Image.LANCZOS)
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        buffer.seek(0)
+        buffers.append(buffer)
+        return SheetImage(buffer)
+
+
+def export_skins_xlsx(selected_xls_root: Path, selected_ui_raw_root: Path) -> bytes:
+    result = read_skins(selected_xls_root, selected_ui_raw_root)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "人物皮肤"
+    ws.append(["类型", "时装ID", "真实名称", "时装名称", "道具ID", "道具数量", "前置皮肤ID", "男图标", "男图片", "女图标", "女图片"])
+    ws.column_dimensions["A"].width = 22
+    ws.column_dimensions["B"].width = 12
+    ws.column_dimensions["C"].width = 22
+    ws.column_dimensions["D"].width = 14
+    ws.column_dimensions["E"].width = 12
+    ws.column_dimensions["F"].width = 10
+    ws.column_dimensions["G"].width = 28
+    ws.column_dimensions["H"].width = 28
+    ws.column_dimensions["I"].width = 16
+    ws.column_dimensions["J"].width = 28
+    ws.column_dimensions["K"].width = 16
+
+    buffers: list[io.BytesIO] = []
+    for index, row in enumerate(result["rows"], start=2):
+        ws.append([
+            row.get("sourceType", ""),
+            row.get("skinId", ""),
+            row["name"],
+            row["nameId"],
+            row.get("itemId", ""),
+            row.get("itemCount", ""),
+            ",".join(row.get("preSkinIds", [])),
+            row["maleIcon"],
+            "",
+            row["femaleIcon"],
+            "",
+        ])
+        ws.row_dimensions[index].height = 78
+        for column, image in (("I", row.get("maleImage")), ("K", row.get("femaleImage"))):
+            if image:
+                ws.add_image(sheet_image(Path(image["path"]), buffers), f"{column}{index}")
+            else:
+                ws[f"{column}{index}"] = "缺失"
+
+    output = io.BytesIO()
+    wb.save(output)
+    return output.getvalue()
 
 
 def normalize_match_name(value: object) -> str:
@@ -732,6 +824,12 @@ class AppHandler(SimpleHTTPRequestHandler):
                 result = read_skins(xls_root, ui_raw_root)
                 write_config({"xlsRoot": str(xls_root), "uiRawRoot": str(ui_raw_root)})
                 send_json(self, {"ok": True, **result})
+                return
+            if parsed.path == "/api/export-skins":
+                payload = read_request_json(self)
+                xls_root = Path(str(payload.get("xlsRoot", ""))).expanduser().resolve()
+                ui_raw_root = Path(str(payload.get("uiRawRoot", ""))).expanduser().resolve()
+                send_bytes(self, export_skins_xlsx(xls_root, ui_raw_root), "skin-images.xlsx")
                 return
             if parsed.path == "/api/feishu/preview":
                 payload = read_request_json(self)
