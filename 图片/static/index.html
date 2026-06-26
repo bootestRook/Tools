@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>皮肤图片读取工具</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <div>
+          <p class="kicker">本地配置工具</p>
+          <h1>人物皮肤图片读取</h1>
+        </div>
+        <button id="runButton" class="primary-button" type="button">读取皮肤</button>
+      </header>
+
+      <section class="config-grid" aria-label="路径配置">
+        <label class="field-block">
+          <span>xls 根目录</span>
+          <div class="input-row">
+            <input id="xlsRoot" type="text" placeholder="选择项目数据根目录或 xls 文件夹" />
+            <button id="browseXls" class="secondary-button" type="button">浏览</button>
+          </div>
+        </label>
+        <label class="field-block">
+          <span>Assets/UIRaw 目录</span>
+          <div class="input-row">
+            <input id="uiRawRoot" type="text" placeholder="选择客户端根目录或 Assets\\UIRaw 文件夹" />
+            <button id="browseUiRaw" class="secondary-button" type="button">浏览</button>
+          </div>
+        </label>
+      </section>
+
+      <section class="status-strip" aria-live="polite">
+        <div>
+          <span class="metric-label">总数</span>
+          <strong id="totalCount">0</strong>
+        </div>
+        <div>
+          <span class="metric-label">缺失名称</span>
+          <strong id="missingNames">0</strong>
+        </div>
+        <div>
+          <span class="metric-label">缺失图片</span>
+          <strong id="missingImages">0</strong>
+        </div>
+        <div>
+          <span class="metric-label">图片索引</span>
+          <strong id="imageFiles">0</strong>
+        </div>
+      </section>
+
+      <section id="message" class="message is-muted">等待读取</section>
+
+      <section class="toolbar" aria-label="结果过滤">
+        <input id="searchInput" type="search" placeholder="按名称、ID 或图标名过滤" />
+        <select id="filterSelect">
+          <option value="all">全部</option>
+          <option value="missing-name">缺失名称</option>
+          <option value="missing-image">缺失图片</option>
+        </select>
+      </section>
+
+      <section id="resultGrid" class="result-grid" aria-label="皮肤图片结果"></section>
+    </main>
+
+    <template id="skinTemplate">
+      <article class="skin-row">
+        <div class="skin-meta">
+          <span class="row-index"></span>
+          <h2></h2>
+          <p class="name-id"></p>
+        </div>
+        <figure class="image-cell">
+          <div class="preview male-preview"></div>
+          <figcaption>
+            <span>男</span>
+            <code class="male-icon"></code>
+          </figcaption>
+        </figure>
+        <figure class="image-cell">
+          <div class="preview female-preview"></div>
+          <figcaption>
+            <span>女</span>
+            <code class="female-icon"></code>
+          </figcaption>
+        </figure>
+      </article>
+    </template>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>

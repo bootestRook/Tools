@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>皮肤图片读取工具</title>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <div>
+          <p class="kicker">本地配置工具</p>
+          <h1>人物皮肤图片读取</h1>
+        </div>
+        <button id="runButton" class="primary-button" type="button">读取皮肤</button>
+      </header>
+
+      <section class="config-grid" aria-label="路径配置">
+        <label class="field-block">
+          <span>xls 根目录</span>
+          <div class="input-row">
+            <input id="xlsRoot" type="text" placeholder="选择项目数据根目录或 xls 文件夹" />
+            <button id="browseXls" class="secondary-button" type="button">浏览</button>
+          </div>
+        </label>
+        <label class="field-block">
+          <span>Assets/UIRaw 目录</span>
+          <div class="input-row">
+            <input id="uiRawRoot" type="text" placeholder="选择客户端根目录或 Assets\\UIRaw 文件夹" />
+            <button id="browseUiRaw" class="secondary-button" type="button">浏览</button>
+          </div>
+        </label>
+      </section>
+
+      <section class="feishu-panel" aria-label="飞书导入">
+        <div class="panel-heading">
+          <div>
+            <p class="kicker">飞书表格</p>
+            <h2>按 E 列名称导入 F/G 图片</h2>
+          </div>
+          <div class="button-group">
+            <button id="feishuPreviewButton" class="secondary-button" type="button">预览匹配</button>
+            <button id="feishuImportButton" class="primary-button" type="button">导入 F/G</button>
+          </div>
+        </div>
+        <div class="feishu-grid">
+          <label class="field-block wide-field">
+            <span>飞书链接</span>
+            <input id="feishuUrl" type="text" placeholder="https://dodjoyfs.feishu.cn/wiki/...?...sheet=..." />
+          </label>
+          <label class="field-block">
+            <span>app_id</span>
+            <input id="feishuAppId" type="text" placeholder="cli_xxx" />
+          </label>
+          <label class="field-block">
+            <span>app_secret</span>
+            <input id="feishuAppSecret" type="password" placeholder="只在本次请求中使用" />
+          </label>
+          <label class="field-block compact-field">
+            <span>起始行</span>
+            <input id="feishuStartRow" type="number" min="1" value="2" />
+          </label>
+          <label class="field-block compact-field">
+            <span>结束行</span>
+            <input id="feishuEndRow" type="number" min="1" value="200" />
+          </label>
+        </div>
+        <section id="feishuMessage" class="message is-muted">等待飞书操作</section>
+        <div id="feishuResult" class="sync-result"></div>
+      </section>
+
+      <section class="status-strip" aria-live="polite">
+        <div>
+          <span class="metric-label">总数</span>
+          <strong id="totalCount">0</strong>
+        </div>
+        <div>
+          <span class="metric-label">缺失名称</span>
+          <strong id="missingNames">0</strong>
+        </div>
+        <div>
+          <span class="metric-label">缺失图片</span>
+          <strong id="missingImages">0</strong>
+        </div>
+        <div>
+          <span class="metric-label">图片索引</span>
+          <strong id="imageFiles">0</strong>
+        </div>
+      </section>
+
+      <section id="message" class="message is-muted">等待读取</section>
+
+      <section class="toolbar" aria-label="结果过滤">
+        <input id="searchInput" type="search" placeholder="按名称、ID 或图标名过滤" />
+        <select id="filterSelect">
+          <option value="all">全部</option>
+          <option value="missing-name">缺失名称</option>
+          <option value="missing-image">缺失图片</option>
+        </select>
+      </section>
+
+      <section id="resultGrid" class="result-grid" aria-label="皮肤图片结果"></section>
+    </main>
+
+    <template id="skinTemplate">
+      <article class="skin-row">
+        <div class="skin-meta">
+          <span class="row-index"></span>
+          <h2></h2>
+          <p class="name-id"></p>
+        </div>
+        <figure class="image-cell">
+          <div class="preview male-preview"></div>
+          <figcaption>
+            <span>男</span>
+            <code class="male-icon"></code>
+          </figcaption>
+        </figure>
+        <figure class="image-cell">
+          <div class="preview female-preview"></div>
+          <figcaption>
+            <span>女</span>
+            <code class="female-icon"></code>
+          </figcaption>
+        </figure>
+      </article>
+    </template>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

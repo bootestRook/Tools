@@ -1,0 +1,8 @@
+**/node_modules/
+**/dist/
+**/__pycache__/
+**/.vite/
+**/.vite-temp/
+**/config.json
+**/提交.cmd
+**/推送.cmd
